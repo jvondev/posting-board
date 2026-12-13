@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fafaf9">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Posting board · Private</title>
+<meta name="description" content="Private posting board, encrypted on the host.">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Board">
+<link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='7' fill='%231a1a19'/%3E%3Ctext x='12' y='17' font-size='13' font-family='sans-serif' font-weight='700' fill='%23fafaf9' text-anchor='middle'%3EP%3C/text%3E%3C/svg%3E">
+<style>
+  @font-face{font-family:'Geist';src:url('geist.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
+  :root{--n50:#fafaf9;--n100:#f4f4f2;--n400:#a3a39f;--n500:#73736f;--n600:#52524f;--n800:#1a1a19;--sage:#566e5d;--terracotta:#ad6856;
+    --bez:0 1px 2px rgba(0,0,0,.02),0 0 0 1px rgba(0,0,0,.04),inset 0 0 0 1px #fff;
+    --bez-up:0 12px 32px -8px rgba(0,0,0,.05),0 0 0 1px rgba(0,0,0,.08),inset 0 0 0 1px #fff;
+    --spring:cubic-bezier(.25,1,.5,1)}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    background:radial-gradient(900px 420px at 50% -200px,#fff,var(--n50) 60%);
+    color:var(--n800);font-family:'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased;
+    display:grid;place-items:center;padding:20px;
+  }
+  .card{width:min(360px,100%);background:#fff;box-shadow:var(--bez-up);border-radius:20px;padding:28px 24px 24px;text-align:center}
+  .mark{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;margin:0 auto 14px;background:var(--n50);box-shadow:var(--bez);font-weight:700;font-size:18px;letter-spacing:-.02em}
+  h1{font-size:16px;line-height:1.35;letter-spacing:-.01em;font-weight:600;margin:0 0 4px}
+  p{margin:0;color:var(--n500);font-size:11px;letter-spacing:.005em}
+  form{margin-top:20px;display:grid;gap:8px}
+  input{
+    width:100%;border:0;background:var(--n100);border-radius:11px;padding:13px 14px;
+    font:500 13px 'Geist',sans-serif;color:var(--n800);outline:none;
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.04);transition:box-shadow .18s var(--spring),background .18s var(--spring);
+  }
+  input:focus{background:#fff;box-shadow:0 0 0 2px var(--n800)}
+  input:disabled{opacity:.6}
+  button{border:0;background:var(--n800);color:var(--n50);border-radius:11px;padding:13px 14px;font:600 12px 'Geist',sans-serif;cursor:pointer;transition:transform .18s var(--spring),opacity .18s var(--spring)}
+  button:active{transform:scale(.985)}
+  button[disabled]{opacity:.5}
+  .msg{margin-top:12px;font-size:11px;font-weight:500;min-height:14px}
+  .msg.bad{color:var(--terracotta)}
+  .msg.ok{color:var(--sage)}
+  .fine{margin-top:16px;color:var(--n400);font-size:10px;line-height:1.5}
+  .lock{width:18px;height:18px;margin-bottom:6px;color:var(--n400)}
+</style>
+</head>
+<body>
+  <main class="card">
+    <svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+    </svg>
+    <div class="mark" id="mk">P</div>
+    <h1>Posting board</h1>
+    <p id="sub">Private</p>
+    <form id="f" style="display:none">
+      <input id="p" type="password" placeholder="Passphrase" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" required>
+      <button id="b" type="submit">Unlock</button>
+    </form>
+    <div class="msg" id="m" role="status"></div>
+    <div class="fine">Encrypted on the host. After the first unlock this device opens it without asking; use Lock on the board to forget it.</div>
+  </main>
+<script>
+(function(){
+  var $=function(s){return document.querySelector(s)};
+  var msg=$('#m'), btn=$('#b'), inp=$('#p'), form=$('#f'), sub=$('#sub');
+  var data=null, busy=false;
+  var AAD=new TextEncoder().encode('posting-board:v2');
+  var KEY_STORE='posting-board-key';
+  var ATT='posting-board-attempts';
+
+  try{ if(window.top!==window.self){ document.body.innerHTML='<main class="card"><h1>Open this board in its own tab</h1><p>It does not run inside another page.</p></main>'; return; } }catch(e){}
+
+  function b64(buf){ var b=new Uint8Array(buf), s=''; for(var i=0;i<b.length;i++) s+=String.fromCharCode(b[i]); return btoa(s); }
+  function unb64(str){ var s=atob(str), b=new Uint8Array(s.length); for(var i=0;i<s.length;i++) b[i]=s.charCodeAt(i); return b; }
+
+  /* ---- device key: non-exportable in IndexedDB, raw key only as a last resort ---- */
+
+  function openDB(){
+    return new Promise(function(res,rej){
+      if(!window.indexedDB) return rej(new Error('no idb'));
+      var r=indexedDB.open('posting-board',1);
+      r.onupgradeneeded=function(){ var db=r.result; if(!db.objectStoreNames.contains('keys')) db.createObjectStore('keys',{keyPath:'id'}); };
+      r.onsuccess=function(){ res(r.result); };
+      r.onerror=function(){ rej(r.error); };
+    });
+  }
+  async function readRecord(){
+    var db=await openDB();
+    try{
+      return await new Promise(function(res,rej){
+        var tx=db.transaction('keys','readonly');
+        var q=tx.objectStore('keys').get('unlock');
+        q.onsuccess=function(){ res(q.result||null); };
+        q.onerror=function(){ rej(q.error); };
+      });
+    } finally { db.close(); }
+  }
+  async function writeRecord(key){
+    var db=await openDB();
+    try{
+      await new Promise(function(res,rej){
+        var tx=db.transaction('keys','readwrite');
+        tx.objectStore('keys').put({id:'unlock',key:key,at:Date.now()});
+        tx.oncomplete=function(){ res(); };
+        tx.onerror=function(){ rej(tx.error); };
+        tx.onabort=function(){ rej(tx.error); };
+      });
+    } finally { db.close(); }
+  }
+  async function deleteRecord(){
+    var db=await openDB();
+    try{
+      await new Promise(function(res){
+        var tx=db.transaction('keys','readwrite');
+        tx.objectStore('keys').delete('unlock');
+        tx.oncomplete=res; tx.onerror=res; tx.onabort=res;
+      });
+    } finally { db.close(); }
+  }
+
+  async function loadStored(){
+    try{ var rec=await readRecord(); if(rec && rec.key) return rec.key; }catch(e){}
+    try{
+      var raw=localStorage.getItem(KEY_STORE);
+      if(raw) return await crypto.subtle.importKey('raw',unb64(raw),{name:'AES-GCM'},false,['decrypt']);
+    }catch(e){}
+    return null;
+  }
+  async function clearStored(){
+    try{ await deleteRecord(); }catch(e){}
+    try{ localStorage.removeItem(KEY_STORE); }catch(e){}
+  }
+  async function saveRaw(key){
+    var raw=await crypto.subtle.exportKey('raw',key);
+    localStorage.setItem(KEY_STORE,b64(raw));
+  }
+
+  /* ---- crypto ---- */
+
+  function iterCount(){
+    var n=Number(data.iter)||600000;
+    return Math.max(150000,Math.min(2000000,n));
+  }
+  async function derive(pass,salt,iter,extractable){
+    var base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
+    return crypto.subtle.deriveKey(
+      {name:'PBKDF2',salt:salt,iterations:iter,hash:'SHA-256'},
+      base,{name:'AES-GCM',length:256},!!extractable,['decrypt']
+    );
+  }
+  async function decryptToHTML(key){
+    var full=new Uint8Array(data.ct.length+data.tag.length);
+    full.set(data.ct,0); full.set(data.tag,data.ct.length);
+    var pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.iv,tagLength:128,additionalData:AAD},key,full);
+    return new TextDecoder().decode(pt);
+  }
+  function reveal(html){
+    window.__boardLock=async function(){ await clearStored(); location.reload(); };
+    document.open(); document.write(html); document.close();
+  }
+
+  /* ---- simple throttle for the form (offline guessing is bounded by the KDF) ---- */
+
+  function attempts(){
+    try{ var a=JSON.parse(localStorage.getItem(ATT)); return a&&typeof a==='object'?a:{n:0,until:0}; }catch(e){ return {n:0,until:0}; }
+  }
+  function setAttempts(a){ try{ localStorage.setItem(ATT,JSON.stringify(a)); }catch(e){} }
+  function waitLeft(){
+    var a=attempts(); return Math.max(0,Math.ceil(((a.until||0)-Date.now())/1000));
+  }
+  function noteFail(){
+    var a=attempts(); a.n=(a.n||0)+1;
+    if(a.n>=4) a.until=Date.now()+Math.min(300000,15000*Math.pow(2,a.n-4));
+    setAttempts(a);
+    return Math.max(0,Math.ceil(((a.until||0)-Date.now())/1000));
+  }
+
+  /* ---- install hooks survive the document swap ---- */
+
+  window.__deferredInstall=null;
+  window.addEventListener('beforeinstallprompt',function(e){
+    e.preventDefault();
+    window.__deferredInstall=e;
+    try{ window.dispatchEvent(new Event('board-installable')); }catch(_){}
+  });
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('sw.js',{scope:'./',updateViaCache:'none'}).catch(function(){});
+  }
+
+  async function boot(){
+    if(!crypto || !crypto.subtle){ msg.className='msg bad'; msg.textContent='This browser cannot open the page securely.'; return; }
+    try{
+      var res=await fetch('page.json',{cache:'no-store'});
+      if(!res.ok) throw new Error('missing');
+      var j=await res.json();
+      if(!j.ct || !j.iv || !j.tag || !j.salt) throw new Error('shape');
+      data={ salt:unb64(j.salt), iv:unb64(j.iv), tag:unb64(j.tag), ct:unb64(j.ct), iter:j.iter };
+    }catch(e){
+      msg.className='msg bad';
+      msg.textContent='Could not load the page. Connect once, then it works offline.';
+      return;
+    }
+
+    var key=null;
+    try{ key=await loadStored(); }catch(e){}
+    if(key){
+      sub.textContent='Opening on this device';
+      msg.className='msg'; msg.textContent='Opening…';
+      try{
+        var html=await decryptToHTML(key);
+        reveal(html);
+        return;
+      }catch(e){
+        await clearStored();
+        msg.className='msg bad';
+        msg.textContent='The saved unlock no longer fits. Enter the passphrase once.';
+      }
+    }
+
+    sub.textContent='Private';
+    form.style.display='grid';
+    var left=waitLeft();
+    if(left>0){ msg.className='msg bad'; msg.textContent='Too many tries. Wait '+left+'s.'; }
+    if(window.matchMedia && window.matchMedia('(pointer:fine)').matches) inp.focus();
+
+    form.addEventListener('submit',async function(ev){
+      ev.preventDefault();
+      if(busy) return;
+      var wait=waitLeft();
+      if(wait>0){ msg.className='msg bad'; msg.textContent='Too many tries. Wait '+wait+'s.'; return; }
+      busy=true; btn.disabled=true; inp.disabled=true;
+      msg.className='msg'; msg.textContent='Unlocking…';
+      var pass=inp.value;
+      try{
+        var iter=iterCount();
+        var k=await derive(pass,data.salt,iter,false);
+        var page=await decryptToHTML(k);
+        var saved=false;
+        try{
+          /* Prove the browser can give the key back before trusting it. Some
+             WebKit versions accept the write but cannot clone it on read. */
+          await writeRecord(k);
+          var back=await readRecord();
+          if(!back || !back.key) throw new Error('readback');
+          page=await decryptToHTML(back.key);
+          saved=true;
+        }catch(e){}
+        if(!saved){
+          try{ var k2=await derive(pass,data.salt,iter,true); await saveRaw(k2); }catch(e){}
+        }
+        try{ localStorage.removeItem(ATT); }catch(e){}
+        reveal(page);
+      }catch(e){
+        busy=false; btn.disabled=false; inp.disabled=false;
+        var wait2=noteFail();
+        msg.className='msg bad';
+        msg.textContent='That passphrase does not open it.'+(wait2?' Wait '+wait2+'s before the next try.':'');
+        inp.select();
+      }
+    });
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
