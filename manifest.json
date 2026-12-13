@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Posting board",
   "short_name": "Board",
-  "description": "Every project on one calendar, and the replies sent to other people, easy to audit.",
+  "description": "Every project on one calendar, and the replies still waiting to send.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -43,7 +43,7 @@
     {
       "name": "Replies",
       "short_name": "Replies",
-      "description": "Audit the replies sent to other people.",
+      "description": "The replies still waiting to send.",
       "url": "./#replies",
       "icons": [
         {
